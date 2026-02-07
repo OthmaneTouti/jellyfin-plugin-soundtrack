@@ -43,7 +43,7 @@
     background: rgba(20, 20, 20, 0.97);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
-    z-index: 999999;
+    z-index: 1001;
     display: flex;
     flex-direction: column;
     transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -51,10 +51,12 @@
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color: #e0e0e0;
     overflow: hidden;
+    pointer-events: none;
 }
 
 #soundtrack-panel.soundtrack-panel-open {
     right: 0;
+    pointer-events: auto;
 }
 
 /* Panel Header */
@@ -322,7 +324,7 @@
     padding: 10px 20px;
     border-radius: 8px;
     font-size: 13px;
-    z-index: 9999999;
+    z-index: 1002;
     opacity: 0;
     transition: all 0.3s ease;
     pointer-events: none;
