@@ -31,6 +31,13 @@ public static class TransformationPatches
             return content.Contents ?? string.Empty;
         }
 
+        // Safety check: only inject into actual HTML documents, not JS chunks
+        // that happen to match the filename pattern
+        if (!content.Contents.Contains("</body>", System.StringComparison.OrdinalIgnoreCase))
+        {
+            return content.Contents;
+        }
+
         // Don't inject twice
         if (content.Contents.Contains(StartComment, System.StringComparison.Ordinal))
         {
@@ -38,16 +45,10 @@ public static class TransformationPatches
         }
 
         // Inject before </body>
-        if (content.Contents.Contains("</body>", System.StringComparison.OrdinalIgnoreCase))
-        {
-            return content.Contents.Replace(
-                "</body>",
-                $"{InjectionBlock}\n</body>",
-                System.StringComparison.OrdinalIgnoreCase);
-        }
-
-        // Fallback: append to end
-        return content.Contents + InjectionBlock;
+        return content.Contents.Replace(
+            "</body>",
+            $"{InjectionBlock}\n</body>",
+            System.StringComparison.OrdinalIgnoreCase);
     }
 }
 
