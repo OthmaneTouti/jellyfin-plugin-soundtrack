@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Soundtrack Finder</title>
+    <style>
+        .pluginConfigPage {
+            max-width: 700px;
+            margin: 0 auto;
+            padding: 2em;
+        }
+        .pluginConfigPage h2 {
+            margin-top: 0;
+        }
+        .description {
+            color: #999;
+            font-size: 0.9em;
+            margin-bottom: 2em;
+        }
+        .inputContainer {
+            margin-bottom: 1.5em;
+        }
+        .inputContainer label {
+            display: block;
+            margin-bottom: 0.4em;
+            font-weight: 500;
+        }
+        .inputContainer input[type="text"],
+        .inputContainer input[type="number"],
+        .inputContainer select {
+            width: 100%;
+            padding: 0.5em;
+            border: 1px solid #444;
+            border-radius: 4px;
+            background: #1a1a1a;
+            color: #e0e0e0;
+            font-size: 1em;
+        }
+        .inputContainer .fieldDescription {
+            font-size: 0.85em;
+            color: #777;
+            margin-top: 0.3em;
+        }
+        .checkboxContainer {
+            margin-bottom: 1.5em;
+        }
+        .checkboxContainer label {
+            display: flex;
+            align-items: center;
+            gap: 0.5em;
+            cursor: pointer;
+        }
+        .section {
+            margin-bottom: 2em;
+            padding-bottom: 1.5em;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+        }
+        .section-title {
+            font-size: 1.1em;
+            font-weight: 600;
+            margin-bottom: 1em;
+            color: #00a4dc;
+        }
+        .btnSave {
+            background: #00a4dc;
+            color: #fff;
+            border: none;
+            padding: 0.7em 2em;
+            border-radius: 4px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btnSave:hover {
+            background: #0088b8;
+        }
+        .status-section {
+            background: rgba(255,255,255,0.03);
+            border-radius: 8px;
+            padding: 1em 1.5em;
+            margin-bottom: 2em;
+        }
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.4em 0;
+        }
+        .status-label { color: #999; }
+        .status-value { color: #e0e0e0; font-weight: 500; }
+        .data-hint {
+            background: rgba(0, 164, 220, 0.08);
+            border: 1px solid rgba(0, 164, 220, 0.2);
+            border-radius: 8px;
+            padding: 1em 1.5em;
+            margin-bottom: 2em;
+            font-size: 0.9em;
+        }
+        .data-hint code {
+            background: rgba(255,255,255,0.08);
+            padding: 0.15em 0.4em;
+            border-radius: 3px;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div id="soundtrackConfigPage" data-role="page" class="page type-interior pluginConfigurationPage pluginConfigPage"
+         data-require="emby-input,emby-select,emby-checkbox">
+
+        <div data-role="content">
+            <div class="content-primary">
+                <h2>Soundtrack Finder</h2>
+                <p class="description">
+                    Shows what songs play during movies and TV episodes. Click the music note icon in the video player
+                    to see the soundtrack list.
+                </p>
+
+                <!-- Status Section -->
+                <div class="status-section" id="statusSection">
+                    <div class="section-title">Plugin Status</div>
+                    <div class="status-item">
+                        <span class="status-label">Version</span>
+                        <span class="status-value" id="statusVersion">Loading...</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Data Source</span>
+                        <span class="status-value" id="statusDataSource">—</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Data Directory</span>
+                        <span class="status-value" id="statusDataDir">—</span>
+                    </div>
+                </div>
+
+                <!-- Data Hint -->
+                <div class="data-hint">
+                    <strong>Adding Soundtrack Data:</strong> Place JSON files in the plugin's data directory.
+                    Name files by IMDB ID (e.g., <code>tt0468569.json</code>) or TMDB ID (e.g., <code>tmdb_155.json</code>).
+                    Each file should contain a <code>songs</code> array with <code>title</code>, <code>artist</code>,
+                    <code>year</code>, and optional <code>timestampStart</code>/<code>timestampEnd</code> fields.
+                </div>
+
+                <form id="soundtrackConfigForm">
+
+                    <!-- General Settings -->
+                    <div class="section">
+                        <div class="section-title">General</div>
+
+                        <div class="checkboxContainer">
+                            <label>
+                                <input type="checkbox" id="chkEnablePlayerButton" is="emby-checkbox" />
+                                <span>Enable player button</span>
+                            </label>
+                            <div class="fieldDescription">Show the music note icon in the video player controls.</div>
+                        </div>
+
+                        <div class="checkboxContainer">
+                            <label>
+                                <input type="checkbox" id="chkEnableNowPlaying" is="emby-checkbox" />
+                                <span>Enable "Now Playing" tracking</span>
+                            </label>
+                            <div class="fieldDescription">
+                                Highlight the currently playing song based on playback position
+                                (requires timestamp data).
+                            </div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label for="txtNowPlayingPoll">Now Playing poll interval (seconds)</label>
+                            <input type="number" id="txtNowPlayingPoll" min="1" max="30" is="emby-input" />
+                            <div class="fieldDescription">How often to check which song is playing. Default: 3 seconds.</div>
+                        </div>
+                    </div>
+
+                    <!-- Data Source Settings -->
+                    <div class="section">
+                        <div class="section-title">Data Source</div>
+
+                        <div class="inputContainer">
+                            <label for="selDataSource">Preferred data source</label>
+                            <select id="selDataSource" is="emby-select">
+                                <option value="manual">Manual JSON Files</option>
+                                <option value="tunefind">TuneFind API (requires API key)</option>
+                            </select>
+                            <div class="fieldDescription">Choose where soundtrack data comes from.</div>
+                        </div>
+
+                        <div class="inputContainer" id="tunefindKeyContainer" style="display: none;">
+                            <label for="txtTuneFindKey">TuneFind API Key</label>
+                            <input type="text" id="txtTuneFindKey" is="emby-input" placeholder="Enter your API key" />
+                            <div class="fieldDescription">
+                                Get an API key from <a href="https://www.tunefind.com/api" target="_blank">tunefind.com/api</a>.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cache Settings -->
+                    <div class="section">
+                        <div class="section-title">Cache</div>
+
+                        <div class="inputContainer">
+                            <label for="txtCacheDuration">Cache duration (hours)</label>
+                            <input type="number" id="txtCacheDuration" min="1" max="8760" is="emby-input" />
+                            <div class="fieldDescription">How long to keep soundtrack data in memory. Default: 168 hours (1 week).</div>
+                        </div>
+
+                        <button type="button" id="btnClearCache" class="raised button-cancel block"
+                                style="margin-top: 0.5em; width: auto; display: inline-block;">
+                            Clear Cache
+                        </button>
+                    </div>
+
+                    <button type="submit" class="btnSave raised button-submit block">
+                        Save
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        var SoundtrackConfig = {
+            pluginUniqueId: 'b8f5e4d3-2a1c-4f6e-9d8b-7c3a5e1f0d2b',
+
+            loadConfig: function () {
+                Dashboard.showLoadingMsg();
+
+                ApiClient.getPluginConfiguration(SoundtrackConfig.pluginUniqueId).then(function (config) {
+                    document.querySelector('#chkEnablePlayerButton').checked = config.EnablePlayerButton;
+                    document.querySelector('#chkEnableNowPlaying').checked = config.EnableNowPlaying;
+                    document.querySelector('#txtNowPlayingPoll').value = config.NowPlayingPollSeconds || 3;
+                    document.querySelector('#selDataSource').value = config.PreferredDataSource || 'manual';
+                    document.querySelector('#txtTuneFindKey').value = config.TuneFindApiKey || '';
+                    document.querySelector('#txtCacheDuration').value = config.CacheDurationHours || 168;
+
+                    SoundtrackConfig.toggleTuneFindKey();
+                    Dashboard.hideLoadingMsg();
+                });
+
+                // Load status
+                fetch('/Soundtrack/status').then(function (r) { return r.json(); }).then(function (status) {
+                    document.querySelector('#statusVersion').textContent = status.version || 'unknown';
+                    document.querySelector('#statusDataSource').textContent = status.preferredDataSource || 'manual';
+                    document.querySelector('#statusDataDir').textContent = status.dataDirectory || '—';
+                }).catch(function () {});
+            },
+
+            saveConfig: function () {
+                Dashboard.showLoadingMsg();
+
+                ApiClient.getPluginConfiguration(SoundtrackConfig.pluginUniqueId).then(function (config) {
+                    config.EnablePlayerButton = document.querySelector('#chkEnablePlayerButton').checked;
+                    config.EnableNowPlaying = document.querySelector('#chkEnableNowPlaying').checked;
+                    config.NowPlayingPollSeconds = parseInt(document.querySelector('#txtNowPlayingPoll').value, 10) || 3;
+                    config.PreferredDataSource = document.querySelector('#selDataSource').value;
+                    config.TuneFindApiKey = document.querySelector('#txtTuneFindKey').value;
+                    config.CacheDurationHours = parseInt(document.querySelector('#txtCacheDuration').value, 10) || 168;
+
+                    ApiClient.updatePluginConfiguration(SoundtrackConfig.pluginUniqueId, config).then(function () {
+                        Dashboard.processPluginConfigurationUpdateResult();
+                    });
+                });
+            },
+
+            toggleTuneFindKey: function () {
+                var source = document.querySelector('#selDataSource').value;
+                document.querySelector('#tunefindKeyContainer').style.display =
+                    source === 'tunefind' ? 'block' : 'none';
+            },
+
+            clearCache: function () {
+                fetch('/Soundtrack/cache/clear', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'MediaBrowser Token="' + ApiClient.accessToken() + '"' }
+                }).then(function () {
+                    Dashboard.alert('Cache cleared successfully');
+                }).catch(function () {
+                    Dashboard.alert('Failed to clear cache');
+                });
+            }
+        };
+
+        document.querySelector('#soundtrackConfigPage').addEventListener('pageshow', function () {
+            SoundtrackConfig.loadConfig();
+        });
+
+        document.querySelector('#soundtrackConfigForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            SoundtrackConfig.saveConfig();
+            return false;
+        });
+
+        document.querySelector('#selDataSource').addEventListener('change', function () {
+            SoundtrackConfig.toggleTuneFindKey();
+        });
+
+        document.querySelector('#btnClearCache').addEventListener('click', function () {
+            SoundtrackConfig.clearCache();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Jellyfin.Plugin.Soundtrack.sln
+
+      - name: Build
+        run: dotnet build Jellyfin.Plugin.Soundtrack.sln --configuration Release --no-restore
+
+      - name: Publish
+        run: dotnet publish Jellyfin.Plugin.Soundtrack/Jellyfin.Plugin.Soundtrack.csproj --configuration Release --output ./publish --no-build
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jellyfin.Plugin.Soundtrack
+          path: ./publish/Jellyfin.Plugin.Soundtrack.dll
+          retention-days: 30
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Publish Release Build
+        run: dotnet publish Jellyfin.Plugin.Soundtrack/Jellyfin.Plugin.Soundtrack.csproj --configuration Release --output ./publish
+
+      - name: Get version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Soundtrack Finder v${{ steps.version.outputs.VERSION }}"
+          body: |
+            ## Soundtrack Finder Plugin v${{ steps.version.outputs.VERSION }}
+
+            ### Installation
+            1. Download `Jellyfin.Plugin.Soundtrack.dll`
+            2. Create folder: `{Jellyfin Data}/plugins/Soundtrack Finder_${{ steps.version.outputs.VERSION }}/`
+            3. Copy the DLL into that folder
+            4. Restart Jellyfin
+
+            ### What's included
+            - Music note button in the video player OSD
+            - Slide-out soundtrack panel with song list
+            - Manual JSON data provider (place files in plugin data directory)
+            - Admin configuration page
+          files: |
+            ./publish/Jellyfin.Plugin.Soundtrack.dll
+          draft: false
+          prerelease: false
