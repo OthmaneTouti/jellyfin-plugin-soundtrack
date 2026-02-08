@@ -15,7 +15,6 @@
     let soundtrackData = null;
     let nowPlayingInterval = null;
     let panelVisible = false;
-    let observer = null;
     let debounceTimer = null;
 
     // ───────────────────────────────────────────
@@ -36,49 +35,28 @@
     }
 
     function init() {
-        // Observe DOM for video player appearance — only watch direct children
-        // of body for major layout changes, not the entire subtree.
-        observer = new MutationObserver(onDomMutationDebounced);
-        observer.observe(document.body, { childList: true, subtree: false });
-
-        // Also observe #videoOsdPage or similar containers if they exist
-        observePlayerContainer();
-
-        // Check periodically for the player OSD (more reliable than subtree observer)
-        setInterval(checkForPlayerOsd, 1500);
+        // Only use periodic polling — no MutationObserver on body at all.
+        // MutationObserver with subtree:true on body causes performance
+        // issues that break Jellyfin Enhanced and the core UI.
+        setInterval(checkForPlayerOsd, 500);
 
         log('Plugin initialized');
     }
 
-    function observePlayerContainer() {
-        // Jellyfin creates player views dynamically. We watch for them
-        // via a lightweight body childList observer (no subtree).
-        // The periodic check in checkForPlayerOsd handles the rest.
-    }
-
     // ───────────────────────────────────────────
-    //  DOM Observation — Detect Video Player
+    //  Detect Video Player OSD
     // ───────────────────────────────────────────
-
-    function onDomMutationDebounced() {
-        // Debounce to avoid firing on every micro-change
-        if (debounceTimer) return;
-        debounceTimer = setTimeout(function () {
-            debounceTimer = null;
-            checkForPlayerOsd();
-        }, 300);
-    }
 
     function checkForPlayerOsd() {
         try {
-            // Look for the video player OSD bottom bar
-            var osdBottom = document.querySelector('.videoOsdBottom');
+            // Look for the video player OSD bottom bar (Jellyfin uses both class names)
+            var osdBottom = document.querySelector('.videoOsdBottom-maincontrols') || document.querySelector('.videoOsdBottom');
             if (osdBottom && !document.querySelector('#soundtrack-btn')) {
                 injectPlayerButton(osdBottom);
             }
 
             // Clean up if player is gone
-            if (!document.querySelector('.videoOsdBottom') && panelVisible) {
+            if (!document.querySelector('.videoOsdBottom-maincontrols') && !document.querySelector('.videoOsdBottom') && panelVisible) {
                 closePanel();
             }
         } catch (e) {
@@ -98,7 +76,7 @@
             btn.className = 'autoSize paper-icon-button-light';
             btn.title = 'Soundtrack';
             btn.setAttribute('is', 'paper-icon-button-light');
-            btn.innerHTML = '<span class="material-icons soundtrack-icon">music_note</span>';
+            btn.innerHTML = '<span class="material-icons soundtrack-icon">album</span>';
 
             btn.addEventListener('click', function (e) {
                 e.preventDefault();
@@ -128,40 +106,72 @@
     // ───────────────────────────────────────────
 
     function getCurrentItemId() {
-        // Method 1: Try Jellyfin's playback manager
+        // Method 1: btnUserRating data-id attribute (most reliable in Jellyfin 10.11+)
+        try {
+            var ratingBtn = document.querySelector('.btnUserRating[data-id]');
+            if (ratingBtn) {
+                var dataId = ratingBtn.getAttribute('data-id');
+                if (dataId) return dataId;
+            }
+        } catch (e) { /* ignore */ }
+
+        // Method 2: Any OSD button with data-id
+        try {
+            var osdBtns = document.querySelectorAll('.videoOsdBottom button[data-id], .videoOsdBottom-maincontrols button[data-id]');
+            for (var i = 0; i < osdBtns.length; i++) {
+                var id = osdBtns[i].getAttribute('data-id');
+                if (id) return id;
+            }
+        } catch (e) { /* ignore */ }
+
+        // Method 3: URL parsing — handles both hash and path routing
+        try {
+            var fullUrl = window.location.hash + window.location.pathname + window.location.search;
+            var match = fullUrl.match(/[?&#/]id=([a-f0-9-]+)/i);
+            if (match) return match[1];
+        } catch (e) { /* ignore */ }
+
+        // Method 4: Look for item ID in the video element's src or currentSrc
+        try {
+            var videoEl = document.querySelector('video');
+            if (videoEl) {
+                var src = videoEl.currentSrc || videoEl.src || '';
+                var idMatch = src.match(/Items\/([a-f0-9-]+)/i);
+                if (idMatch) return idMatch[1];
+                // Also try the source elements
+                var sources = videoEl.querySelectorAll('source');
+                for (var j = 0; j < sources.length; j++) {
+                    var srcMatch = (sources[j].src || '').match(/Items\/([a-f0-9-]+)/i);
+                    if (srcMatch) return srcMatch[1];
+                }
+            }
+        } catch (e) { /* ignore */ }
+
+        // Method 5: Try the now-playing bar images/links
+        try {
+            var npElements = document.querySelectorAll('.nowPlayingBar [data-id], .nowPlayingBar a[href]');
+            for (var k = 0; k < npElements.length; k++) {
+                var npId = npElements[k].getAttribute('data-id');
+                if (npId) return npId;
+                var href = npElements[k].getAttribute('href') || '';
+                var hrefMatch = href.match(/id=([a-f0-9-]+)/i);
+                if (hrefMatch) return hrefMatch[1];
+            }
+            // Fallback: check background image URLs
+            var npImg = document.querySelector('.nowPlayingBar .nowPlayingImage');
+            if (npImg) {
+                var style = npImg.getAttribute('style') || '';
+                var styleMatch = style.match(/Items\/([a-f0-9-]+)/i);
+                if (styleMatch) return styleMatch[1];
+            }
+        } catch (e) { /* ignore */ }
+
+        // Method 6: Try Jellyfin's legacy playback manager (older versions)
         try {
             var playbackMgr = window.Emby && window.Emby.PlaybackManager;
             if (playbackMgr) {
                 var item = playbackMgr.currentItem();
                 if (item && item.Id) return item.Id;
-            }
-        } catch (e) { /* ignore */ }
-
-        // Method 2: URL hash parsing
-        try {
-            var hash = window.location.hash || '';
-            // Pattern: #/video?id=XXXXX or #/details?id=XXXXX
-            var match = hash.match(/[?&]id=([a-f0-9-]+)/i);
-            if (match) return match[1];
-        } catch (e) { /* ignore */ }
-
-        // Method 3: Look for item ID in the video player's data attributes
-        try {
-            var videoEl = document.querySelector('video');
-            if (videoEl) {
-                var src = videoEl.src || '';
-                var idMatch = src.match(/Items\/([a-f0-9-]+)/i);
-                if (idMatch) return idMatch[1];
-            }
-        } catch (e) { /* ignore */ }
-
-        // Method 4: Try the now-playing bar's data
-        try {
-            var npInfo = document.querySelector('.nowPlayingBar .nowPlayingImage');
-            if (npInfo) {
-                var style = npInfo.getAttribute('style') || '';
-                var idMatch2 = style.match(/Items\/([a-f0-9-]+)/i);
-                if (idMatch2) return idMatch2[1];
             }
         } catch (e) { /* ignore */ }
 
